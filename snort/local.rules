@@ -1,0 +1,28 @@
+# $Id: local.rules,v 1.11 2004/07/23 20:15:44 bmc Exp $
+# ----------------
+# LOCAL RULES
+# ----------------
+# This file intentionally does not come with signatures.  Put your local
+# additions here.
+
+# 1) DOS ICMP (echo request)
+alert icmp any any -> $HOME_NET any (msg:"Alerte ! Suspicion DOS ICMP (ICMP echo)"; itype:8; sid:1000001; rev:1;)
+
+# 2) ICMP large payload (>800 octets)
+alert icmp any any -> $HOME_NET any (msg:"Alerte ! Surcharge ICMP (dsize>800)"; dsize:>800; itype:8; sid:1000002; rev:1;)
+
+# 3) SSH sur port non standard
+alert tcp any any -> $HOME_NET any (msg:"Alerte ! SSH sur port non standard"; flow:to_server,established; content:"SSH-"; sid:1000003; rev:1;)
+
+# 4) Scan TCP SYN rapide (ports 1–1024)
+alert tcp any any -> $HOME_NET 1:1024 (msg:"Alerte ! Scan TCP SYN rapide"; flags:S; detection_filter:track by_src, count 20, seconds 10; sid:1000004; rev:1;)
+
+# 5) Scan UDP (ports 1–1024)
+alert udp any any -> $HOME_NET 1:1024 (msg:"Alerte ! Scan UDP"; detection_filter:track by_src, count 20, seconds 10; sid:1000005; rev:1;)
+
+# UNION SELECT — couvre "union select", "union+select", "union%20select"
+alert tcp any any -> $HOME_NET 80 (msg:"Alerte ! Injection SQL (UNION SELECT)"; flow:to_server,established; http_uri; pcre:"/union(?:\+|%20|\s)+select/i"; sid:1000007; rev:3;)
+
+# OR 1=1 — plain, + et %20
+alert tcp any any -> $HOME_NET 80 (msg:"Alerte ! Injection SQL (OR 1=1)"; flow:to_server,established; http_uri; pcre:"/or(?:\+|%20|\s)+1=1/i"; sid:1000008; rev:3;)
+

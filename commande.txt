@@ -1,0 +1,87 @@
+lancer snort :
+sudo pkill snort 2>/dev/null
+sudo snort -c /etc/snort/snort.lua -i wlan0 -A alert_syslog
+
+
+kibana :
+http://localhost:5601
+
+verifier les logs local :
+sudo tail -n 50 /var/log/snort/snort_syslog.log
+
+tester regle 1 (depuis une autre amchine connecté au meme wifi) :
+ping -c 5 adr_ip_machine_victime
+
+tester regle 2 (depuis une autre amchine connecté au meme wifi) :
+ping -c 5 -s 1000 adr_ip_machine_victime
+
+tester regle 3 (depuis une autre amchine connecté au meme wifi) :
+printf "SSH- test\n" | nc $TARGET 2222
+
+si machine victime n'ecoute pas le port 2222 faire 
+nc -l -p 2222
+
+tester regle 4 (depuis une autre amchine connecté au meme wifi) :
+sudo nmap -sS -p1-1024 --min-rate 1000 --max-retries 1 -Pn adr_ip_machine_victime
+
+tester regle 5 (depuis une autre amchine connecté au meme wifi) :
+sudo nmap -sU -p1-1024 -Pn adr_ip_machine_victime
+
+tester regle 6 (depuis une autre amchine connecté au meme wifi) :
+curl -s -o /dev/null "http://adr_ip_machine_victime/?q=1+union+select+1" || true
+
+tester regle 7 (depuis une autre amchine connecté au meme wifi) :
+curl -s -o /dev/null "http://adr_ip_machine_victime/?q=1+or+1=1" || true
+
+
+
+
+
+
+envoyer email
+placer ce fichier alert_forwarder.py ici /usr/local/bin/
+
+le rendre executable 
+sudo chmod 755 /usr/local/bin/alert_forwarder.py
+sudo chown root:root /usr/local/bin/alert_forwarder.py
+
+
+
+obtenir un lien slack et exporter la variable 
+export SLACK_WEBHOOK="https://hooks.slack.com/services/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"
+
+rendre la variable persistante 
+sudo tee /etc/profile.d/slack_alert.sh > /dev/null <<'EOF'
+export SLACK_WEBHOOK="https://hooks.slack.com/services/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"
+EOF
+sudo chmod 644 /etc/profile.d/slack_alert.sh
+# charger maintenant pour la session courante
+source /etc/profile.d/slack_alert.sh
+
+
+faire heriter la variable par syslog et systemd
+sudo mkdir -p /etc/systemd/system/syslog-ng.service.d
+sudo tee /etc/systemd/system/syslog-ng.service.d/override.conf > /dev/null <<EOF
+[Service]
+Environment="SLACK_WEBHOOK=https://hooks.slack.com/services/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"
+EOF
+sudo systemctl daemon-reload
+sudo systemctl restart syslog-ng
+sudo systemctl status syslog-ng --no-pager
+
+tester sur curl 
+curl -s -w "\n%{http_code}\n" -X POST -H 'Content-type: application/json' \
+  --data "{\"text\":\"PROBE Slack webhook from host $(hostname)\"}" \
+  "$SLACK_WEBHOOK"
+
+
+tester le script manuellement 
+echo "MANUAL TEST Snort alert $(date)" | SLACK_WEBHOOK="$SLACK_WEBHOOK" /usr/local/bin/alert_forwarder.py
+# ou, si tu as exporté la var déjà :
+echo "MANUAL TEST Snort alert $(date)" | /usr/local/bin/alert_forwarder.py
+
+
+tester via syslog 
+logger -p local5.alert "TEST SNORT->SLACK $(date)"
+
+
